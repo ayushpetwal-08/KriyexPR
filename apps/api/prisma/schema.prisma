@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+}
+
+enum ReviewStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum FindingSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FindingCategory {
+  BUG
+  SECURITY
+  PERFORMANCE
+  STYLE
+  MAINTAINABILITY
+  BEST_PRACTICE
+}
+
+// USER MODEL
+
+model User {
+  id        String  @id @default(uuid())
+  githubId  String  @unique
+  username  String
+  email     String? @unique
+  avatarUrl String?
+
+  repositories Repository[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([username])
+}
+
+// REPOSITORY MODEL
+
+model Repository {
+  id           String @id @default(uuid())
+  githubRepoId BigInt @unique
+
+  name          String
+  fullName      String  @unique
+  description   String?
+  htmlUrl       String
+  defaultBranch String  @default("main")
+  isPrivate     Boolean @default(false)
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  pullRequests PullRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+}
+
+// PULL REQUEST MODEL
+
+model PullRequest {
+  id String @id @default(uuid())
+
+  githubPrId  BigInt
+  number      Int
+  title       String
+  description String?
+
+  state      PullRequestState @default(OPEN)
+  htmlUrl    String
+  headBranch String
+  baseBranch String
+
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  reviews Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, state])
+}
+
+// REVIEW MODEL
+
+model Review {
+  id String @id @default(uuid())
+
+  status  ReviewStatus @default(QUEUED)
+  summary String?
+
+  modelName String?
+
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  pullRequestId String
+  pullRequest   PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+
+  findings ReviewFinding[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pullRequestId, status])
+}
+
+// REVIEW FINDING MODEL
+
+model ReviewFinding {
+  id String @id @default(uuid())
+
+  title       String
+  description String
+  suggestion  String?
+
+  severity FindingSeverity
+  category FindingCategory
+
+  filePath  String
+  lineStart Int?
+  lineEnd   Int?
+
+  codeSnippet String?
+  confidence  Float?
+
+  reviewId String
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([reviewId, severity])
+  @@index([filePath])
+}
